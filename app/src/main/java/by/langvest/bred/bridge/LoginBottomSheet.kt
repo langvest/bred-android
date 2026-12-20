@@ -17,8 +17,12 @@ import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ProgressBar
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import by.langvest.bred.R
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -41,6 +45,11 @@ class LoginBottomSheet(
 
         val sheetDialog = BottomSheetDialog(activity)
         val content = LayoutInflater.from(activity).inflate(R.layout.sheet_login, null)
+        val sheetHeight = (activity.resources.displayMetrics.heightPixels * 0.92f).toInt()
+        content.layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            sheetHeight
+        )
         val webView = content.findViewById<WebView>(R.id.authWebView)
         val progress = content.findViewById<ProgressBar>(R.id.loginProgress)
         val closeButton = content.findViewById<ImageButton>(R.id.closeButton)
@@ -50,6 +59,18 @@ class LoginBottomSheet(
 
         closeButton.setOnClickListener { sheetDialog.dismiss() }
         configureWebView(webView, progress)
+
+        sheetDialog.window?.let { dialogWindow ->
+            WindowCompat.setDecorFitsSystemWindows(dialogWindow, false)
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(bars.left, 0, bars.right, maxOf(bars.bottom, ime.bottom))
+            insets
+        }
 
         sheetDialog.setContentView(content)
         sheetDialog.setCanceledOnTouchOutside(false)
@@ -65,7 +86,7 @@ class LoginBottomSheet(
             val behavior = sheetDialog.behavior
             behavior.state = BottomSheetBehavior.STATE_EXPANDED
             behavior.skipCollapsed = true
-            behavior.peekHeight = (activity.resources.displayMetrics.heightPixels * 0.92f).toInt()
+            behavior.peekHeight = sheetHeight
         }
 
         try {
