@@ -45,10 +45,9 @@ class LoginBottomSheet(
 
         val sheetDialog = BottomSheetDialog(activity)
         val content = LayoutInflater.from(activity).inflate(R.layout.sheet_login, null)
-        val sheetHeight = (activity.resources.displayMetrics.heightPixels * 0.92f).toInt()
         content.layoutParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
-            sheetHeight
+            activity.resources.displayMetrics.heightPixels
         )
         val webView = content.findViewById<WebView>(R.id.authWebView)
         val progress = content.findViewById<ProgressBar>(R.id.loginProgress)
@@ -63,6 +62,7 @@ class LoginBottomSheet(
         sheetDialog.window?.let { dialogWindow ->
             WindowCompat.setDecorFitsSystemWindows(dialogWindow, false)
         }
+
         ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
@@ -74,6 +74,10 @@ class LoginBottomSheet(
 
         sheetDialog.setContentView(content)
         sheetDialog.setCanceledOnTouchOutside(false)
+        val behavior = sheetDialog.behavior
+        behavior.isFitToContents = false
+        behavior.halfExpandedRatio = 0.8f
+        behavior.skipCollapsed = true
         sheetDialog.setOnDismissListener {
             if (!finished) {
                 finish(
@@ -83,10 +87,7 @@ class LoginBottomSheet(
             }
         }
         sheetDialog.setOnShowListener {
-            val behavior = sheetDialog.behavior
-            behavior.state = BottomSheetBehavior.STATE_EXPANDED
-            behavior.skipCollapsed = true
-            behavior.peekHeight = sheetHeight
+            behavior.state = BottomSheetBehavior.STATE_HALF_EXPANDED
         }
 
         try {
