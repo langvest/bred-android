@@ -81,6 +81,7 @@ class MainActivity : AppCompatActivity() {
             webView = webView,
             allowedPwaOrigins = allowedPwaOrigins,
             appVersion = BuildConfig.VERSION_NAME,
+            userAgent = webView.settings.userAgentString,
         )
         bridgeController.attach()
 

@@ -19,10 +19,11 @@ class NativeBridgeController(
     private val webView: WebView,
     private val allowedPwaOrigins: Set<String>,
     private val appVersion: String,
+    userAgent: String,
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor = Executors.newCachedThreadPool()
-    private val httpTransport = HttpTransport()
+    private val httpTransport = HttpTransport(userAgent)
     private var activeLogin: ActiveLogin? = null
     private var attached = false
     private var destroyed = false

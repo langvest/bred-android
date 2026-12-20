@@ -14,7 +14,9 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 
-class HttpTransport {
+class HttpTransport(
+    private val userAgent: String,
+) {
     private val baseClient = OkHttpClient.Builder()
         .cookieJar(CookieJar.NO_COOKIES)
         .followRedirects(true)
@@ -46,6 +48,7 @@ class HttpTransport {
 
         val headersBuilder = Headers.Builder()
         var contentType: String? = null
+        var hasUserAgent = false
         val headersObj = payload.optJSONObject("headers")
         if (headersObj != null) {
             val keys = headersObj.keys()
@@ -60,12 +63,20 @@ class HttpTransport {
                 if (name.equals("Content-Type", ignoreCase = true)) {
                     contentType = value
                 }
+                if (name.equals("User-Agent", ignoreCase = true)) {
+                    hasUserAgent = true
+                }
                 try {
                     headersBuilder.add(name, value)
                 } catch (_: IllegalArgumentException) {
                     return BridgeOutcome.Failure("FetchConfigError", "FETCH: invalid header: $name")
                 }
             }
+        }
+        // Official endpoints reject the default OkHttp User-Agent with an nginx 502.
+        // Behave like the WebView/browser request path and send its real User-Agent.
+        if (!hasUserAgent && userAgent.isNotBlank()) {
+            headersBuilder.set("User-Agent", userAgent)
         }
 
         val rawBody = if (payload.has("body") && !payload.isNull("body")) {
