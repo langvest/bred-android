@@ -1,4 +1,5 @@
 import java.net.URI
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -23,8 +24,19 @@ val debugStartUrl = providers.gradleProperty("bredStartUrl")
 val debugOrigins = listOf(originOf(debugStartUrl), "https://bred-dev.langvest.by")
     .distinct()
     .joinToString(",")
-val releaseStartUrl = "https://bred.langvest.by/"
-val releaseOrigins = "https://bred.langvest.by"
+val releaseStartUrl = providers.gradleProperty("bredReleaseStartUrl")
+    .orNull
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: "https://bred.langvest.by/"
+val releaseOrigins = originOf(releaseStartUrl)
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
 
 fun quoteBuildConfig(value: String): String = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
@@ -37,7 +49,18 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
+    }
+
+    signingConfigs {
+        create("release") {
+            if (keystorePropertiesFile.exists()) {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -46,7 +69,9 @@ android {
             buildConfigField("String", "PWA_ORIGINS", quoteBuildConfig(debugOrigins))
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("release")
             buildConfigField("String", "START_URL", quoteBuildConfig(releaseStartUrl))
             buildConfigField("String", "PWA_ORIGINS", quoteBuildConfig(releaseOrigins))
             proguardFiles(

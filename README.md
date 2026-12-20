@@ -21,4 +21,41 @@ Debug-сборка по умолчанию открывает staging `https://b
 ./gradlew.bat assembleDebug -PbredStartUrl=http://10.0.2.2:3000/
 ```
 
-Release-сборка всегда открывает production `https://bred.langvest.by/` и разрешает только его origin. Для публикации release APK нужен собственный keystore (не хранится в репозитории).
+## Локальная проверка на эмуляторе
+
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\emulator\emulator.exe" -avd bred_test -no-audio -no-boot-anim -gpu auto -memory 4096
+```
+
+После запуска эмулятора собрать и установить debug APK:
+
+```powershell
+./gradlew.bat assembleDebug
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" -s emulator-5554 shell am start -n by.langvest.bred/.MainActivity
+```
+
+## Release-сборка
+
+Для release-сборки нужен собственный keystore. Параметры подписи читаются из `keystore.properties` в корне проекта (файл не коммитится, как и сам keystore):
+
+```properties
+storeFile=D:/path/to/bred-release.jks
+storePassword=...
+keyAlias=bred
+keyPassword=...
+```
+
+Сборка production-релиза:
+
+```powershell
+./gradlew.bat testDebugUnitTest assembleRelease
+```
+
+Release APK: `app/build/outputs/apk/release/app-release.apk`. В release включены R8 (`isMinifyEnabled`) и `isShrinkResources`; приложение открывает production `https://bred.langvest.by/` и разрешает только его origin.
+
+Для локальной QA-проверки release-кода можно временно собрать релиз со staging-URL (в production-артефакт этот флаг не передаётся):
+
+```powershell
+./gradlew.bat assembleRelease -PbredReleaseStartUrl=https://bred-dev.langvest.by/
+```
