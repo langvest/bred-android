@@ -9,6 +9,7 @@ import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
@@ -87,6 +88,7 @@ class LoginBottomSheet(
             }
         }
         sheetDialog.setOnShowListener {
+            sheetDialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             behavior.state = BottomSheetBehavior.STATE_HALF_EXPANDED
         }
 
@@ -232,7 +234,10 @@ class LoginBottomSheet(
         } catch (_: Exception) {
         }
         try {
-            WebStorage.getInstance().deleteOrigin(config.authOrigin)
+            val originsToClear = BridgeOrigins.AUTH_NAVIGATION_ORIGINS + config.authOrigin
+            originsToClear.forEach { origin ->
+                WebStorage.getInstance().deleteOrigin(origin)
+            }
         } catch (_: Exception) {
         }
         try {
