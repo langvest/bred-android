@@ -24,6 +24,7 @@ class NativeBridgeController(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor = Executors.newCachedThreadPool()
     private val httpTransport = HttpTransport(userAgent)
+    private val nativeTts = NativeTts(activity)
     private var activeLogin: ActiveLogin? = null
     private var attached = false
     private var destroyed = false
@@ -78,6 +79,7 @@ class NativeBridgeController(
             current?.sheet?.cancel()
         } catch (_: Exception) {
         }
+        nativeTts.destroy()
         mainHandler.removeCallbacksAndMessages(null)
         executor.shutdownNow()
     }
@@ -115,6 +117,8 @@ class NativeBridgeController(
             "FETCH" -> handleFetch(id, request.optJSONObject("payload"), replyProxy)
             "LOGIN" -> handleLogin(id, request.optJSONObject("payload"), replyProxy)
             "LOGIN_CANCEL" -> handleLoginCancel(id, replyProxy)
+            "TTS_SPEAK" -> handleTtsSpeak(id, request.optJSONObject("payload"), replyProxy)
+            "TTS_STOP" -> handleTtsStop(id, replyProxy)
             else -> replyFailure(replyProxy, type, id, "UnknownCommand", "Unknown bridge command: $type")
         }
     }
@@ -124,6 +128,22 @@ class NativeBridgeController(
         .put("type", "native")
         .put("loginWindow", "bridge")
         .put("supportsMetaUpdate", false)
+        .put("supportsTts", true)
+
+    private fun handleTtsSpeak(id: String, payload: JSONObject?, replyProxy: JavaScriptReplyProxy) {
+        val text = payload?.optString("text", "")?.trim().orEmpty()
+        if (text.isEmpty()) {
+            replyFailure(replyProxy, "TTS_SPEAK", id, "InvalidPayload", "TTS_SPEAK: text is required.")
+            return
+        }
+        nativeTts.speak(text)
+        replySuccess(replyProxy, "TTS_SPEAK", id, null)
+    }
+
+    private fun handleTtsStop(id: String, replyProxy: JavaScriptReplyProxy) {
+        nativeTts.stop()
+        replySuccess(replyProxy, "TTS_STOP", id, null)
+    }
 
     private fun handleFetch(id: String, payload: JSONObject?, replyProxy: JavaScriptReplyProxy) {
         val actualPayload = payload ?: JSONObject()
