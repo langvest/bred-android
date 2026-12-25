@@ -42,6 +42,7 @@ class NativeBridgeController(
         .build()
     private val nativeTts = NativeTts(activity)
     private var activeLogin: ActiveLogin? = null
+    private var pendingPermissionInstall: PendingInstall? = null
     private var attached = false
     private var destroyed = false
 
@@ -49,6 +50,12 @@ class NativeBridgeController(
         val id: String,
         val replyProxy: JavaScriptReplyProxy,
         val token: String,
+    )
+
+    private data class PendingInstall(
+        val id: String,
+        val url: String,
+        val replyProxy: JavaScriptReplyProxy,
     )
 
     fun attach() {
@@ -91,6 +98,7 @@ class NativeBridgeController(
         destroyed = true
         val current = activeLogin
         activeLogin = null
+        pendingPermissionInstall = null
         try {
             if (current != null) LoginActivity.cancelCurrent()
         } catch (_: Exception) {
@@ -155,6 +163,11 @@ class NativeBridgeController(
             return
         }
         if (!activity.packageManager.canRequestPackageInstalls()) {
+            pendingPermissionInstall?.let { previous ->
+                pendingPermissionInstall = null
+                replyFailure(previous.replyProxy, "INSTALL_UPDATE", previous.id, "InstallCancelledError", "Запрос на обновление отменён.")
+            }
+            pendingPermissionInstall = PendingInstall(id, url, replyProxy)
             mainHandler.post {
                 try {
                     activity.startActivity(
@@ -163,19 +176,42 @@ class NativeBridgeController(
                             Uri.parse("package:${activity.packageName}")
                         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    pendingPermissionInstall = null
+                    replyFailure(
+                        replyProxy,
+                        "INSTALL_UPDATE",
+                        id,
+                        "UpdateInstallError",
+                        "Не удалось открыть настройки разрешения: ${e.message ?: "неизвестная ошибка"}"
+                    )
                 }
             }
-            replyFailure(
-                replyProxy,
-                "INSTALL_UPDATE",
-                id,
-                "InstallPermissionRequired",
-                "Разрешите установку обновлений для БРЭД и нажмите «Обновить» ещё раз."
-            )
             return
         }
 
+        startInstallUpdate(id, url, replyProxy)
+    }
+
+    /** Вызывается из MainActivity.onResume после возврата из системных настроек. */
+    fun onHostResume() {
+        if (destroyed) return
+        val pending = pendingPermissionInstall ?: return
+        pendingPermissionInstall = null
+        if (activity.packageManager.canRequestPackageInstalls()) {
+            startInstallUpdate(pending.id, pending.url, pending.replyProxy)
+        } else {
+            replyFailure(
+                pending.replyProxy,
+                "INSTALL_UPDATE",
+                pending.id,
+                "InstallPermissionRequired",
+                "Разрешите установку обновлений для БРЭД и нажмите «Обновить» ещё раз."
+            )
+        }
+    }
+
+    private fun startInstallUpdate(id: String, url: String, replyProxy: JavaScriptReplyProxy) {
         executor.execute {
             try {
                 val apkFile = downloadUpdateApk(url)

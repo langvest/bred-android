@@ -265,6 +265,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::bridgeController.isInitialized) {
+            bridgeController.onHostResume()
+        }
+    }
+
     override fun onDestroy() {
         cancelPendingFileChooser()
         try {
