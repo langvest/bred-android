@@ -5,16 +5,23 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.webkit.WebView
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import by.langvest.bred.R
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONObject
+import java.io.File
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class NativeBridgeController(
     private val activity: Activity,
@@ -27,6 +34,12 @@ class NativeBridgeController(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor = Executors.newCachedThreadPool()
     private val httpTransport = HttpTransport(userAgent)
+    private val updateClient = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
     private val nativeTts = NativeTts(activity)
     private var activeLogin: ActiveLogin? = null
     private var attached = false
@@ -122,6 +135,7 @@ class NativeBridgeController(
             "LOGIN_CANCEL" -> handleLoginCancel(id, replyProxy)
             "TTS_SPEAK" -> handleTtsSpeak(id, request.optJSONObject("payload"), replyProxy)
             "TTS_STOP" -> handleTtsStop(id, replyProxy)
+            "INSTALL_UPDATE" -> handleInstallUpdate(id, request.optJSONObject("payload"), replyProxy)
             else -> replyFailure(replyProxy, type, id, "UnknownCommand", "Unknown bridge command: $type")
         }
     }
@@ -132,6 +146,108 @@ class NativeBridgeController(
         .put("loginWindow", "bridge")
         .put("supportsMetaUpdate", false)
         .put("supportsTts", true)
+        .put("supportsSelfUpdate", true)
+
+    private fun handleInstallUpdate(id: String, payload: JSONObject?, replyProxy: JavaScriptReplyProxy) {
+        val url = payload?.optString("url", "")?.trim().orEmpty()
+        if (!isAllowedUpdateUrl(url)) {
+            replyFailure(replyProxy, "INSTALL_UPDATE", id, "UpdateUrlError", "Обновление доступно только с сайта БРЭД.")
+            return
+        }
+        if (!activity.packageManager.canRequestPackageInstalls()) {
+            mainHandler.post {
+                try {
+                    activity.startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:${activity.packageName}")
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (_: Exception) {
+                }
+            }
+            replyFailure(
+                replyProxy,
+                "INSTALL_UPDATE",
+                id,
+                "InstallPermissionRequired",
+                "Разрешите установку обновлений для БРЭД и нажмите «Обновить» ещё раз."
+            )
+            return
+        }
+
+        executor.execute {
+            try {
+                val apkFile = downloadUpdateApk(url)
+                mainHandler.post {
+                    if (destroyed) return@post
+                    try {
+                        val uri = FileProvider.getUriForFile(
+                            activity,
+                            "${activity.packageName}.fileprovider",
+                            apkFile
+                        )
+                        val intent = Intent(Intent.ACTION_VIEW)
+                            .setDataAndType(uri, "application/vnd.android.package-archive")
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                        activity.startActivity(intent)
+                        replySuccess(replyProxy, "INSTALL_UPDATE", id, null)
+                    } catch (e: Exception) {
+                        replyFailure(
+                            replyProxy,
+                            "INSTALL_UPDATE",
+                            id,
+                            "UpdateInstallError",
+                            "Не удалось открыть установщик: ${e.message ?: "неизвестная ошибка"}"
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                replyFailure(
+                    replyProxy,
+                    "INSTALL_UPDATE",
+                    id,
+                    "UpdateDownloadError",
+                    "Не удалось скачать обновление: ${e.message ?: "неизвестная ошибка"}"
+                )
+            }
+        }
+    }
+
+    private fun isAllowedUpdateUrl(raw: String): Boolean {
+        if (raw.isBlank()) return false
+        val uri = Uri.parse(raw)
+        if (uri.userInfo != null) return false
+        if (uri.path != "/bridge/bred.apk") return false
+        val origin = BridgeOrigins.normalizeOrigin(raw) ?: return false
+        return origin in allowedPwaOrigins
+    }
+
+    private fun downloadUpdateApk(url: String): File {
+        val dir = File(activity.cacheDir, "updates").apply { mkdirs() }
+        val target = File(dir, "bred-update.apk")
+        val temp = File(dir, "bred-update.apk.tmp")
+        if (temp.exists()) temp.delete()
+        val request = Request.Builder()
+            .url(url)
+            .header("Cache-Control", "no-store")
+            .build()
+        try {
+            updateClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+                val body = response.body ?: throw IOException("Пустой ответ")
+                body.byteStream().use { input ->
+                    temp.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+            if (target.exists()) target.delete()
+            if (!temp.renameTo(target)) throw IOException("Не удалось сохранить APK")
+            return target
+        } catch (e: Exception) {
+            temp.delete()
+            throw e
+        }
+    }
 
     private fun handleTtsSpeak(id: String, payload: JSONObject?, replyProxy: JavaScriptReplyProxy) {
         val text = payload?.optString("text", "")?.trim().orEmpty()
