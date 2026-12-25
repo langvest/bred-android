@@ -1,6 +1,7 @@
 package by.langvest.bred.bridge
 
 import android.app.Activity
+import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -12,6 +13,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import by.langvest.bred.R
 import org.json.JSONObject
+import java.util.UUID
 import java.util.concurrent.Executors
 
 class NativeBridgeController(
@@ -20,6 +22,7 @@ class NativeBridgeController(
     private val allowedPwaOrigins: Set<String>,
     private val appVersion: String,
     userAgent: String,
+    private val launchLogin: (Intent) -> Unit,
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor = Executors.newCachedThreadPool()
@@ -32,7 +35,7 @@ class NativeBridgeController(
     private data class ActiveLogin(
         val id: String,
         val replyProxy: JavaScriptReplyProxy,
-        val sheet: LoginBottomSheet,
+        val token: String,
     )
 
     fun attach() {
@@ -76,7 +79,7 @@ class NativeBridgeController(
         val current = activeLogin
         activeLogin = null
         try {
-            current?.sheet?.cancel()
+            if (current != null) LoginActivity.cancelCurrent()
         } catch (_: Exception) {
         }
         nativeTts.destroy()
@@ -165,7 +168,8 @@ class NativeBridgeController(
 
         activeLogin?.let { previous ->
             activeLogin = null
-            previous.sheet.cancel()
+            LoginActivity.cancelCurrent()
+            replyFailure(previous.replyProxy, "LOGIN", previous.id, "LoginCancelledError", "Login window was closed.")
         }
 
         if (destroyed || activity.isFinishing || activity.isDestroyed) {
@@ -173,24 +177,12 @@ class NativeBridgeController(
             return
         }
 
-        lateinit var sheet: LoginBottomSheet
-        sheet = LoginBottomSheet(activity, config) { outcome ->
-            val current = activeLogin
-            if (current != null && current.id == id && current.replyProxy === replyProxy) {
-                activeLogin = null
-            }
-            when (outcome) {
-                is BridgeOutcome.Success -> replySuccess(replyProxy, "LOGIN", id, outcome.data)
-                is BridgeOutcome.Failure -> replyFailure(replyProxy, "LOGIN", id, outcome.name, outcome.message)
-            }
-        }
-
-        val session = ActiveLogin(id, replyProxy, sheet)
-        activeLogin = session
+        val token = UUID.randomUUID().toString()
+        activeLogin = ActiveLogin(id, replyProxy, token)
         try {
-            sheet.show()
+            launchLogin(LoginActivity.createIntent(activity, config, token))
         } catch (e: Exception) {
-            if (activeLogin === session) activeLogin = null
+            activeLogin = null
             replyFailure(
                 replyProxy,
                 "LOGIN",
@@ -205,9 +197,30 @@ class NativeBridgeController(
         val current = activeLogin
         if (current != null && current.id == cancelId) {
             activeLogin = null
-            current.sheet.cancel()
+            LoginActivity.cancelCurrent()
         }
         replySuccess(replyProxy, "LOGIN_CANCEL", cancelId, null)
+    }
+
+    fun onLoginResult(resultCode: Int, data: Intent?) {
+        val current = activeLogin ?: return
+        val token = data?.getStringExtra(LoginActivity.EXTRA_REQUEST_TOKEN)
+        if (token != null && token != current.token) return
+
+        activeLogin = null
+        if (resultCode == Activity.RESULT_OK) {
+            val raw = data?.getStringExtra(LoginActivity.EXTRA_STORAGE_VALUE)
+            if (raw != null) {
+                replySuccess(current.replyProxy, "LOGIN", current.id, JSONObject().put("storageValue", raw))
+            } else {
+                replyFailure(current.replyProxy, "LOGIN", current.id, "LoginError", "Could not read login result.")
+            }
+            return
+        }
+
+        val name = data?.getStringExtra(LoginActivity.EXTRA_ERROR_NAME) ?: "LoginCancelledError"
+        val message = data?.getStringExtra(LoginActivity.EXTRA_ERROR_MESSAGE) ?: "Login window was closed."
+        replyFailure(current.replyProxy, "LOGIN", current.id, name, message)
     }
 
     private fun replySuccess(

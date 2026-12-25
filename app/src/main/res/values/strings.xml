@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">БРЭД</string>
-    <string name="login_title">Вход через РИОС</string>
-    <string name="close">Закрыть</string>
     <string name="webview_unsupported">Обновите компонент Android System WebView, чтобы пользоваться БРЭД.</string>
 </resources>

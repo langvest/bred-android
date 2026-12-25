@@ -34,6 +34,14 @@ class MainActivity : AppCompatActivity() {
     private var pendingCameraUri: Uri? = null
     private var pendingCameraFile: File? = null
 
+    private val loginLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (::bridgeController.isInitialized) {
+            bridgeController.onLoginResult(result.resultCode, result.data)
+        }
+    }
+
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -170,6 +178,7 @@ class MainActivity : AppCompatActivity() {
             allowedPwaOrigins = allowedPwaOrigins,
             appVersion = BuildConfig.VERSION_NAME,
             userAgent = webView.settings.userAgentString,
+            launchLogin = { intent -> loginLauncher.launch(intent) },
         )
         bridgeController.attach()
 
