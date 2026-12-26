@@ -257,6 +257,16 @@ class LoginActivity : AppCompatActivity() {
         return """
             (function () {
                 try {
+                    document.addEventListener('DOMContentLoaded', function () {
+                        try {
+                            var inputs = document.querySelectorAll('input[autofocus]');
+                            for (var i = 0; i < inputs.length; i++) inputs[i].removeAttribute('autofocus');
+                            var active = document.activeElement;
+                            if (active && active.tagName === 'INPUT') active.blur();
+                        } catch (e) {}
+                    }, { once: true });
+                } catch (e) {}
+                try {
                     var key = $keyLiteral;
                     var capKey = '__bred_auth_capture';
                     var origSetItem = Storage.prototype.setItem;
