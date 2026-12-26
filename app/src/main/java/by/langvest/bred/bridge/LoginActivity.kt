@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
@@ -56,6 +57,10 @@ class LoginActivity : AppCompatActivity() {
         config = parsedConfig
 
         current = WeakReference(this)
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE
+        )
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = true
@@ -130,6 +135,7 @@ class LoginActivity : AppCompatActivity() {
             loadsImagesAutomatically = true
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         }
+        webView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
 
         try {
             WebViewCompat.addDocumentStartJavaScript(
@@ -149,6 +155,7 @@ class LoginActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView, url: String?) {
                 progress.visibility = View.GONE
                 checkAuth()
+                enhanceLoginPage()
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -190,6 +197,13 @@ class LoginActivity : AppCompatActivity() {
                     finishWithSuccess(value)
                 }
             }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun enhanceLoginPage() {
+        try {
+            webView.evaluateJavascript(LOGIN_AUTOFILL_SCRIPT, null)
         } catch (_: Exception) {
         }
     }
@@ -257,14 +271,11 @@ class LoginActivity : AppCompatActivity() {
         return """
             (function () {
                 try {
-                    document.addEventListener('DOMContentLoaded', function () {
-                        try {
-                            var inputs = document.querySelectorAll('input[autofocus]');
-                            for (var i = 0; i < inputs.length; i++) inputs[i].removeAttribute('autofocus');
-                            var active = document.activeElement;
-                            if (active && active.tagName === 'INPUT') active.blur();
-                        } catch (e) {}
-                    }, { once: true });
+                    if (location.host === 'oauth.rios.unibel.by'
+                        && location.pathname === '/Account/Login'
+                        && location.search) {
+                        history.replaceState(null, '', location.pathname + location.hash);
+                    }
                 } catch (e) {}
                 try {
                     var key = $keyLiteral;
@@ -326,3 +337,30 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 }
+
+// Только пассивные подсказки для системного автозаполнения: без кликов,
+// фокуса, валидации, таймеров и вмешательства в отправку формы.
+private const val LOGIN_AUTOFILL_SCRIPT = """
+    (function () {
+        try {
+            var user = document.getElementById('Input_Username');
+            var pass = document.getElementById('Input_Password');
+            if (user) {
+                if (!user.hasAttribute('required')) user.setAttribute('required', '');
+                user.setAttribute('autocomplete', 'username');
+                user.setAttribute('autocapitalize', 'none');
+                user.setAttribute('autocorrect', 'off');
+                user.setAttribute('spellcheck', 'false');
+                user.setAttribute('enterkeyhint', 'next');
+            }
+            if (pass) {
+                if (!pass.hasAttribute('required')) pass.setAttribute('required', '');
+                pass.setAttribute('autocomplete', 'current-password');
+                pass.setAttribute('autocapitalize', 'none');
+                pass.setAttribute('autocorrect', 'off');
+                pass.setAttribute('spellcheck', 'false');
+                pass.setAttribute('enterkeyhint', 'go');
+            }
+        } catch (e) {}
+    })();
+"""
