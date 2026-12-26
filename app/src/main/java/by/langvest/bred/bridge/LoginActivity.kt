@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.WindowManager
+import android.view.autofill.AutofillManager
 import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
@@ -156,6 +157,7 @@ class LoginActivity : AppCompatActivity() {
                 progress.visibility = View.GONE
                 checkAuth()
                 enhanceLoginPage()
+                resetInitialAutofillFocus()
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -206,6 +208,44 @@ class LoginActivity : AppCompatActivity() {
             webView.evaluateJavascript(LOGIN_AUTOFILL_SCRIPT, null)
         } catch (_: Exception) {
         }
+    }
+
+    /**
+     * Официальная страница входа ставит autofocus на логин до касания пользователя.
+     * Из-за этого WebView открывает раннюю Autofill-сессию, которую Яндекс не отдаёт
+     * на первом тапе. Снимаем скрытый начальный фокус и закрываем раннюю сессию,
+     * чтобы первый же тап по полю открывал свежую подсказку автозаполнения.
+     */
+    private fun resetInitialAutofillFocus() {
+        val autofillManager = getSystemService(AutofillManager::class.java)
+        handler.postDelayed({
+            if (finished || isFinishing || isDestroyed) return@postDelayed
+            val script = """
+                (function () {
+                    try {
+                        var active = document.activeElement;
+                        if (active && (active.id === 'Input_Username' || active.id === 'Input_Password') && active.blur) {
+                            active.blur();
+                            return '1';
+                        }
+                        return '0';
+                    } catch (e) {
+                        return '0';
+                    }
+                })()
+            """.trimIndent()
+            try {
+                webView.evaluateJavascript(script) { result ->
+                    if (result?.contains("1") == true) {
+                        try {
+                            autofillManager?.cancel()
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }, AUTOFILL_RESET_DELAY_MS)
     }
 
     private fun finishWithSuccess(storageValue: String) {
@@ -304,6 +344,7 @@ class LoginActivity : AppCompatActivity() {
         private const val EXTRA_HAS_FRESHNESS = "has_freshness"
         private const val EXTRA_TIMEOUT_MS = "timeout_ms"
         private const val POLL_INTERVAL_MS = 300L
+        private const val AUTOFILL_RESET_DELAY_MS = 200L
 
         private var current: WeakReference<LoginActivity>? = null
 

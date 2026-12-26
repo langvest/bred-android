@@ -48,8 +48,8 @@ android {
         applicationId = "by.langvest.bred"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.0.13"
+        versionCode = 16
+        versionName = "1.0.15"
     }
 
     signingConfigs {
