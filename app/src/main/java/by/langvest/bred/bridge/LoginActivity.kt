@@ -135,7 +135,6 @@ class LoginActivity : AppCompatActivity() {
             loadsImagesAutomatically = true
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         }
-        webView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
 
         try {
             WebViewCompat.addDocumentStartJavaScript(
