@@ -8,8 +8,10 @@ import android.net.http.SslError
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.autofill.AutofillManager
 import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
@@ -136,6 +138,20 @@ class LoginActivity : AppCompatActivity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         }
         webView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
+        val autofillManager = getSystemService(AutofillManager::class.java)
+        webView.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_UP && autofillManager != null) {
+                webView.postDelayed({
+                    if (!isFinishing && !isDestroyed) {
+                        try {
+                            autofillManager.requestAutofill(webView)
+                        } catch (_: Exception) {
+                        }
+                    }
+                }, AUTOFILL_REQUEST_DELAY_MS)
+            }
+            false
+        }
 
         try {
             WebViewCompat.addDocumentStartJavaScript(
@@ -271,13 +287,6 @@ class LoginActivity : AppCompatActivity() {
         return """
             (function () {
                 try {
-                    if (location.host === 'oauth.rios.unibel.by'
-                        && location.pathname === '/Account/Login'
-                        && location.search) {
-                        history.replaceState(null, '', location.pathname + location.hash);
-                    }
-                } catch (e) {}
-                try {
                     var key = $keyLiteral;
                     var capKey = '__bred_auth_capture';
                     var origSetItem = Storage.prototype.setItem;
@@ -311,6 +320,7 @@ class LoginActivity : AppCompatActivity() {
         private const val EXTRA_HAS_FRESHNESS = "has_freshness"
         private const val EXTRA_TIMEOUT_MS = "timeout_ms"
         private const val POLL_INTERVAL_MS = 300L
+        private const val AUTOFILL_REQUEST_DELAY_MS = 150L
 
         private var current: WeakReference<LoginActivity>? = null
 
